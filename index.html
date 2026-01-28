@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BINGO ELITE - MANU & NAY</title>
+    <script src="https://cdnjs.cloudflare.com"></script>
+    <style>
+        :root { --rosa: #ff00ff; --azul: #00ffff; --verde: #39ff14; --bg: #050505; --card: #121212; }
+        body { margin: 0; font-family: 'Inter', sans-serif; background: var(--bg); color: #fff; display: flex; justify-content: center; }
+        .app { width: 100%; max-width: 480px; padding: 20px; box-sizing: border-box; }
+        
+        /* Header & Neon */
+        .header { text-align: center; padding: 20px; border-radius: 20px; border: 2px solid var(--rosa); box-shadow: 0 0 20px rgba(255, 0, 255, 0.4); margin-bottom: 20px; }
+        .neon-text { text-shadow: 0 0 10px var(--rosa); font-weight: 900; font-size: 22px; }
+
+        /* Sorteio */
+        .numero-box { width: 140px; height: 140px; border-radius: 50%; background: #000; border: 4px solid var(--azul); display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; font-size: 70px; font-weight: bold; box-shadow: 0 0 30px var(--azul); transition: 0.3s; }
+        .sorteado-anim { animation: bounce 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes bounce { 0% { transform: scale(0.5); } 100% { transform: scale(1); } }
+
+        /* Cards */
+        .card { background: var(--card); border-radius: 18px; padding: 18px; margin-bottom: 15px; border: 1px solid rgba(255,255,255,0.05); }
+        .label { color: var(--azul); font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; display: block; margin-bottom: 8px; }
+
+        /* Inputs & Buttons */
+        input { width: 100%; padding: 12px; margin-bottom: 10px; background: #000; border: 1px solid #333; border-radius: 10px; color: #fff; box-sizing: border-box; }
+        button { width: 100%; padding: 15px; border: none; border-radius: 12px; font-weight: 800; cursor: pointer; transition: 0.2s; text-transform: uppercase; }
+        .btn-main { background: var(--verde); color: #000; box-shadow: 0 4px 15px rgba(57, 255, 20, 0.3); }
+        .btn-outline { background: transparent; border: 2px solid var(--rosa); color: var(--rosa); }
+        
+        /* Grid Cartela */
+        .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+        .num-c { background: #1a1a1a; border: 1px solid var(--rosa); border-radius: 8px; text-align: center; padding: 12px 0; font-weight: bold; color: var(--rosa); font-size: 18px; cursor: pointer; }
+        .marcado { background: var(--verde) !important; color: #000 !important; border-color: #fff !important; }
+
+        /* Dashboard */
+        .dash { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+        .dash-item { background: #1a1a1a; padding: 10px; border-radius: 12px; text-align: center; }
+        .dash-val { display: block; font-size: 18px; font-weight: bold; color: var(--verde); }
+    </style>
+</head>
+<body>
+    <div id="app" class="app"></div>
+
+<script>
+    // Inicialização de Estado
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get('c') ? 'PLAYER' : 'HOST';
+    
+    let state = {
+        sorteados: JSON.parse(localStorage.getItem('s')) || [],
+        vendas: JSON.parse(localStorage.getItem('v')) || [],
+        config: JSON.parse(localStorage.getItem('conf')) || { preco: 5, chave: 'suachave@email.com', premio: 'PIX R$ 100' }
+    };
+
+    const speak = (text) => {
+        const msg = new SpeechSynthesisUtterance(text);
+        msg.lang = 'pt-BR';
+        window.speechSynthesis.speak(msg);
+    };
+
+    function render() {
+        const root = document.getElementById('app');
+        if (mode === 'PLAYER') return renderPlayer(root);
+        renderHost(root);
+    }
+
+    function renderHost(el) {
+        const totalVendas = state.vendas.length * state.config.preco;
+        el.innerHTML = `
+            <div class="header"><span class="neon-text">BINGO MESTRE</span></div>
+            
+            <div class="numero-box" id="bolaAtual">${state.sorteados[state.sorteados.length-1] || '--'}</div>
+            <button class="btn-main" onclick="sortear()" style="margin-bottom:20px">SORTEAR PRÓXIMO</button>
+
+            <div class="dash">
+                <div class="dash-item"><span class="label">Arrecadado</span><span class="dash-val">R$ ${totalVendas.toFixed(2)}</span></div>
+                <div class="dash-item"><span class="label">Bolas</span><span class="dash-val">${state.sorteados.length}/90</span></div>
+            </div>
+
+            <div class="card">
+                <span class="label">🏆 Configuração e Prêmio</span>
+                <input id="p_val" placeholder="Prêmio" value="${state.config.premio}" onchange="saveConf()">
+                <input id="p_pix" placeholder="Chave Pix" value="${state.config.chave}" onchange="saveConf()">
+                <input id="p_preco" type="number" placeholder="Preço" value="${state.config.preco}" onchange="saveConf()">
+            </div>
+
+            <div class="card">
+                <span class="label">👤 Novo Jogador</span>
+                <input id="n_nome" placeholder="Nome do Jogador">
+                <input id="n_zap" type="number" placeholder="WhatsApp (DDD)">
+                <button class="btn-outline" onclick="vender()">Vender & Enviar Link</button>
+                <div id="pixArea" style="display:none; text-align:center; margin-top:15px;">
+                    <div id="qrcode"></div>
+                    <button onclick="copiarPix()" style="font-size:10px; margin-top:5px;">Copiar Pix Copia e Cola</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <span class="label">👥 Jogadores</span>
+                <div id="lista">${state.vendas.map((v, i) => `
+                    <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #222;">
+                        <span>${v.nome}</span>
+                        <button onclick="checkWinner(${i})" style="width:auto; padding:4px 10px; font-size:10px;">CONFERIR</button>
+                    </div>
+                `).join('')}</div>
+            </div>
+
+            <button onclick="reset()" style="color:red; background:transparent; font-size:10px;">Resetar Tudo</button>
+        `;
+    }
+
+    function renderPlayer(el) {
+        const nums = params.get('c').split('-');
+        el.innerHTML = `
+            <div class="header"><span class="neon-text">MINHA CARTELA</span></div>
+            <div class="card" style="text-align:center; border: 1px solid var(--verde)">
+                <span class="label">🏆 PRÊMIO</span>
+                <h2 style="margin:5px 0; color:var(--verde)">${params.get('p')}</h2>
+            </div>
+            <div class="grid">${nums.map(n => `<div class="num-c" onclick="this.classList.toggle('marcado')">${n}</div>`).join('')}</div>
+            <p style="text-align:center; color:#666; font-size:12px; margin-top:30px">Boa sorte, ${params.get('n')}!</p>
+        `;
+    }
+
+    // Lógica de Negócio
+    function sortear() {
+        let n;
+        do { n = Math.floor(Math.random() * 90) + 1; } while (state.sorteados.includes(n));
+        state.sorteados.push(n);
+        localStorage.setItem('s', JSON.stringify(state.sorteados));
+        
+        const el = document.getElementById('bolaAtual');
+        el.classList.add('sorteado-anim');
+        setTimeout(() => el.classList.remove('sorteado-anim'), 500);
+        
+        speak(`Número ${n}`);
+        render();
+        autoCheckWinners(n);
+    }
+
+    function vender() {
+        const nome = document.getElementById('n_nome').value;
+        const zap = document.getElementById('n_zap').value;
+        if(!nome || !zap) return alert("Preencha Nome e Zap!");
+
+        let cartela = [];
+        while(cartela.length < 25) {
+            let n = Math.floor(Math.random() * 90) + 1;
+            if(!cartela.includes(n)) cartela.push(n);
+        }
+        cartela.sort((a,b) => a-b);
+
+        state.vendas.push({ nome, zap, cartela });
+        localStorage.setItem('v', JSON.stringify(state.vendas));
+
+        const link = `${window.location.origin}${window.location.pathname}?c=${cartela.join('-')}&n=${nome}&p=${state.config.premio}`;
+        const texto = encodeURIComponent(`🎰 *BINGO VIP* 🎰\n\nOlá ${nome}, aqui sua cartela:\n${link}`);
+        
+        genPix();
+        window.open(`https://api.whatsapp.com{zap}&text=${texto}`);
+        render();
+    }
+
+    function autoCheckWinners(ultimoNum) {
+        state.vendas.forEach(v => {
+            const acertos = v.cartela.filter(n => state.sorteados.includes(n)).length;
+            if(acertos === 25) {
+                speak(`BINGO! O JOGADOR ${v.nome} GANHOU!`);
+                alert(`🚨 BINGO! O JOGADOR ${v.nome} COMPLETOU A CARTELA!`);
+            }
+        });
+    }
+
+    function checkWinner(i) {
+        const v = state.vendas[i];
+        const acertos = v.cartela.filter(n => state.sorteados.includes(n)).length;
+        alert(`Jogador: ${v.nome}\nAcertos: ${acertos}/25\nFaltam: ${25-acertos}`);
+    }
+
+    function saveConf() {
+        state.config = {
+            premio: document.getElementById('p_val').value,
+            chave: document.getElementById('p_pix').value,
+            preco: document.getElementById('p_preco').value
+        };
+        localStorage.setItem('conf', JSON.stringify(state.config));
+    }
+
+    function genPix() {
+        document.getElementById('pixArea').style.display = 'block';
+        const valor = parseFloat(state.config.preco).toFixed(2);
+        const payload = `00020126330014BR.GOV.BCB.PIX0111${state.config.chave}520400005303986540${valor}5802BR5910BINGO6008BRASIL62070503***6304`;
+        new QRCode(document.getElementById("qrcode"), { text: payload, width: 120, height: 120 });
+    }
+
+    function reset() { if(confirm("Limpar tudo?")) { localStorage.clear(); location.reload(); } }
+    
+    render();
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BINGO ELITE - MANU & NAY</title>
+    <script src="https://cdnjs.cloudflare.com"></script>
+    <style>
+        :root { --rosa: #ff00ff; --azul: #00ffff; --verde: #39ff14; --bg: #050505; --card: rgba(18, 18, 18, 0.85); }
+        
+        body { 
+            margin: 0; 
+            font-family: 'Inter', sans-serif; 
+            color: #fff; 
+            display: flex; 
+            justify-content: center;
+            /* Fundo com Flyer e Overlay Escuro */
+            background: linear-gradient(rgba(0,0,0,0.85), rgba(0,0,0,0.85)), 
+                        url('https://img.freepik.com');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            min-height: 100vh;
+        }
+
+        .app { width: 100%; max-width: 480px; padding: 20px; box-sizing: border-box; position: relative; z-index: 1; }
+        
+        /* Header Neon */
+        .header { 
+            text-align: center; padding: 20px; border-radius: 20px; 
+            border: 2px solid var(--rosa); box-shadow: 0 0 25px rgba(255, 0, 255, 0.5); 
+            margin-bottom: 20px; background: rgba(0,0,0,0.5); backdrop-filter: blur(5px);
+        }
+        .neon-text { text-shadow: 0 0 15px var(--rosa); font-weight: 900; font-size: 24px; letter-spacing: 2px; }
+
+        /* Sorteio */
+        .numero-box { 
+            width: 140px; height: 140px; border-radius: 50%; background: #000; 
+            border: 5px solid var(--azul); display: flex; align-items: center; justify-content: center; 
+            margin: 0 auto 20px; font-size: 75px; font-weight: bold; 
+            box-shadow: 0 0 40px var(--azul); transition: 0.3s; color: var(--azul);
+        }
+        .sorteado-anim { animation: bounce 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes bounce { 0% { transform: scale(0.4) rotate(-45deg); } 100% { transform: scale(1) rotate(0); } }
+
+        /* Cards Estilizados */
+        .card { 
+            background: var(--card); border-radius: 20px; padding: 20px; 
+            margin-bottom: 15px; border: 1px solid rgba(255,255,255,0.1); 
+            backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        .label { color: var(--azul); font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; display: block; margin-bottom: 10px; }
+
+        /* Inputs e Botões */
+        input { 
+            width: 100%; padding: 14px; margin-bottom: 12px; background: rgba(0,0,0,0.6); 
+            border: 1px solid #444; border-radius: 12px; color: #fff; box-sizing: border-box; font-size: 16px;
+        }
+        input:focus { border-color: var(--azul); outline: none; box-shadow: 0 0 10px var(--azul); }
+
+        button { width: 100%; padding: 16px; border: none; border-radius: 15px; font-weight: 800; cursor: pointer; transition: 0.3s; text-transform: uppercase; font-size: 14px; }
+        .btn-main { background: var(--verde); color: #000; box-shadow: 0 5px 20px rgba(57, 255, 20, 0.4); }
+        .btn-main:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(57, 255, 20, 0.6); }
+        .btn-outline { background: transparent; border: 2px solid var(--rosa); color: var(--rosa); }
+
+        /* Grid da Cartela */
+        .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+        .num-c { 
+            background: rgba(0,0,0,0.7); border: 1px solid var(--rosa); border-radius: 10px; 
+            text-align: center; padding: 15px 0; font-weight: bold; color: var(--rosa); 
+            font-size: 20px; cursor: pointer; transition: 0.2s;
+        }
+        .marcado { background: var(--verde) !important; color: #000 !important; border-color: #fff !important; box-shadow: 0 0 15px var(--verde); transform: scale(1.05); }
+
+        /* Dashboard de Lucro */
+        .dash { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+        .dash-item { background: rgba(25, 25, 25, 0.9); padding: 15px; border-radius: 15px; text-align: center; border: 1px solid #333; }
+        .dash-val { display: block; font-size: 20px; font-weight: bold; color: var(--verde); margin-top: 5px; }
+
+        #qrcode { background: #fff; padding: 15px; display: inline-block; border-radius: 15px; margin: 10px 0; }
+    </style>
+</head>
+<body>
+    <div id="app" class="app"></div>
+
+<script>
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get('c') ? 'PLAYER' : 'HOST';
+    
+    let state = {
+        sorteados: JSON.parse(localStorage.getItem('s')) || [],
+        vendas: JSON.parse(localStorage.getItem('v')) || [],
+        config: JSON.parse(localStorage.getItem('conf')) || { preco: 5, chave: 'SEU_PIX_AQUI', premio: 'PIX DE R$ 100' }
+    };
+
+    function speak(text) {
+        const msg = new SpeechSynthesisUtterance(text);
+        msg.lang = 'pt-BR';
+        window.speechSynthesis.speak(msg);
+    }
+
+    function render() {
+        const root = document.getElementById('app');
+        if (mode === 'PLAYER') return renderPlayer(root);
+        renderHost(root);
+    }
+
+    function renderHost(el) {
+        const totalVendas = state.vendas.length * state.config.preco;
+        el.innerHTML = `
+            <div class="header"><span class="neon-text">MANU & NAY BINGO</span></div>
+            
+            <div class="numero-box" id="bolaAtual">${state.sorteados[state.sorteados.length-1] || '--'}</div>
+            <button class="btn-main" onclick="sortear()" style="margin-bottom:25px">SORTEAR BOLA</button>
+
+            <div class="dash">
+                <div class="dash-item"><span class="label">💰 Lucro Total</span><span class="dash-val">R$ ${totalVendas.toFixed(2)}</span></div>
+                <div class="dash-item"><span class="label">🔮 Bolas</span><span class="dash-val">${state.sorteados.length}/90</span></div>
+            </div>
+
+            <div class="card">
+                <span class="label">🏆 Configurar Rodada</span>
+                <input id="p_val" placeholder="Prêmio Principal" value="${state.config.premio}" onchange="saveConf()">
+                <input id="p_pix" placeholder="Chave Pix para Receber" value="${state.config.chave}" onchange="saveConf()">
+                <input id="p_preco" type="number" placeholder="Valor da Cartela" value="${state.config.preco}" onchange="saveConf()">
+            </div>
+
+            <div class="card">
+                <span class="label">➕ Registrar Venda</span>
+                <input id="n_nome" placeholder="Nome do Jogador">
+                <input id="n_zap" type="number" placeholder="WhatsApp (Ex: 11999999999)">
+                <button class="btn-outline" onclick="vender()">Gerar Cartela & Enviar</button>
+                <div id="pixArea" style="display:none; text-align:center; margin-top:15px;">
+                    <div id="qrcode"></div>
+                    <p style="color:var(--verde); font-weight:bold;">Aguardando Pagamento...</p>
+                </div>
+            </div>
+
+            <div class="card">
+                <span class="label">📋 Gestão de Jogadores</span>
+                <div id="lista">${state.vendas.length ? state.vendas.map((v, i) => `
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid #333;">
+                        <span>${v.nome}</span>
+                        <button onclick="checkWinner(${i})" style="width:auto; padding:6px 15px; font-size:10px; background:var(--azul); color:#000;">CONFERIR</button>
+                    </div>
+                `).join('') : '<p style="color:#666; font-size:12px">Nenhum jogador registrado</p>'}</div>
+            </div>
+
+            <button onclick="reset()" style="color:red; background:transparent; font-size:11px; margin-top:20px;">⚠ Resetar Bingo e Vendas</button>
+        `;
+    }
+
+    function renderPlayer(el) {
+        const nums = params.get('c').split('-');
+        el.innerHTML = `
+            <div class="header"><span class="neon-text">BINGO ONLINE</span></div>
+            <div class="card" style="text-align:center; border: 2px solid var(--verde); background: rgba(0,255,0,0.05)">
+                <span class="label" style="color:var(--verde)">🎁 VALENDO:</span>
+                <h2 style="margin:5px 0; font-size:28px; color:#fff">${params.get('p')}</h2>
+            </div>
+            <div class="grid">${nums.map(n => `<div class="num-c" onclick="this.classList.toggle('marcado')">${n}</div>`).join('')}</div>
+            <div class="card" style="margin-top:20px; text-align:center">
+                <span class="label">Jogador:</span>
+                <div style="font-size:20px; font-weight:bold">${params.get('n')}</div>
+            </div>
+        `;
+    }
+
+    function sortear() {
+        if(state.sorteados.length >= 90) return alert("Fim de Jogo!");
+        let n;
+        do { n = Math.floor(Math.random() * 90) + 1; } while (state.sorteados.includes(n));
+        state.sorteados.push(n);
+        localStorage.setItem('s', JSON.stringify(state.sorteados));
+        
+        const el = document.getElementById('bolaAtual');
+        el.classList.add('sorteado-anim');
+        setTimeout(() => el.classList.remove('sorteado-anim'), 600);
+        
+        speak(`Número ${n}`);
+        render();
+        autoCheckWinners();
+    }
+
+    function vender() {
+        const nome = document.getElementById('n_nome').value;
+        const zap = document.getElementById('n_zap').value;
+        if(!nome || !zap) return alert("Preencha Nome e WhatsApp!");
+
+        let cartela = [];
+        while(cartela.length < 25) {
+            let n = Math.floor(Math.random() * 90) + 1;
+            if(!cartela.includes(n)) cartela.push(n);
+        }
+        cartela.sort((a,b) => a-b);
+
+        state.vendas.push({ nome, zap, cartela });
+        localStorage.setItem('v', JSON.stringify(state.vendas));
+
+        // Gera Link Dinâmico
+        const urlBase = window.location.href.split('?')[0];
+        const link = `${urlBase}?c=${cartela.join('-')}&n=${encodeURIComponent(nome)}&p=${encodeURIComponent(state.config.premio)}`;
+        const texto = encodeURIComponent(`⭐ *BINGO VIP MANU & NAY* ⭐\n\nOlá ${nome}!\nAqui está sua cartela interativa:\n\n🔗 ${link}\n\nBoa sorte! 🍀`);
+        
+        genPix();
+        setTimeout(() => window.open(`https://api.whatsapp.com{zap}&text=${texto}`), 1000);
+        render();
+    }
+
+    function autoCheckWinners() {
+        state.vendas.forEach(v => {
+            const acertos = v.cartela.filter(n => state.sorteados.includes(n)).length;
+            if(acertos === 25) {
+                speak(`BINGO! O JOGADOR ${v.nome} GANHOU!`);
+                alert(`🚨 BINGO! O JOGADOR ${v.nome} COMPLETOU A CARTELA!`);
+            }
+        });
+    }
+
+    function checkWinner(i) {
+        const v = state.vendas[i];
+        const acertos = v.cartela.filter(n => state.sorteados.includes(n));
+        alert(`Jogador: ${v.nome}\nAcertos: ${acertos.length}/25\nNúmeros: ${acertos.join(', ')}`);
+    }
+
+    function saveConf() {
+        state.config = {
+            premio: document.getElementById('p_val').value,
+            chave: document.getElementById('p_pix').value,
+            preco: parseFloat(document.getElementById('p_preco').value)
+        };
+        localStorage.setItem('conf', JSON.stringify(state.config));
+    }
+
+    function genPix() {
+        document.getElementById('pixArea').style.display = 'block';
+        const valor = state.config.preco.toFixed(2);
+        const payload = `00020126330014BR.GOV.BCB.PIX0111${state.config.chave}520400005303986540${valor}5802BR5910BINGO6008BRASIL62070503***6304`;
+        new QRCode(document.getElementById("qrcode"), { text: payload, width: 150, height: 150 });
+    }
+
+    function reset() { if(confirm("DESEJA APAGAR TUDO? Isso não pode ser desfeito.")) { localStorage.clear(); location.href = window.location.href.split('?')[0]; } }
+    
+    render();
+</script>
+</body>
+</html>
